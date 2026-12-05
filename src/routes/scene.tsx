@@ -383,7 +383,7 @@ function SceneRoute() {
       {/* Discovered evidence close-up */}
       {foundItem && (
         <Dialog open onOpenChange={(open) => { if (!open) setFound(null); }}>
-          <DialogContent dir={dir} className="surface-panel w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto gap-0 p-0 [&>button]:hidden" onCloseAutoFocus={(event) => { event.preventDefault(); inspectionTrigger.current?.focus(); }}>
+          <DialogContent dir={dir} className="surface-panel w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto gap-0 p-0 [&>button:last-child]:hidden" onCloseAutoFocus={(event) => { event.preventDefault(); inspectionTrigger.current?.focus(); }}>
             <Button variant="secondary" size="icon" className="absolute end-3 top-3 z-10 size-11" onClick={() => setFound(null)} aria-label={t("shell.close")}><X /></Button>
             <SceneCrop
               crop={foundItem.crop}

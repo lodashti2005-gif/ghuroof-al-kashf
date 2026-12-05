@@ -1,8 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { foundSceneEvidence, uniqueSceneEvidenceIds } from "./scene-evidence";
 
 const canonical = ["camera", "key", "shoe", "cup", "watch", "phone"];
+
+test("the actual chalet scene retains exactly the six canonical clues", () => {
+  const source = readFileSync(new URL("./scene.ts", import.meta.url), "utf8");
+  const ids = [...source.matchAll(/evidenceId: "([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(ids, canonical);
+});
 
 test("the six canonical scene IDs remain unique across views", () => {
   const views = canonical.map((evidenceId) => ({ evidence: [{ evidenceId }] }));
