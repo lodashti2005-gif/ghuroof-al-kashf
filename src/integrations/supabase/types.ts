@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.15"
   }
   public: {
     Tables: {
@@ -21,6 +21,7 @@ export type Database = {
           reason: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           note?: string | null
@@ -52,6 +53,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           amount_kwd?: number | null
@@ -102,6 +104,7 @@ export type Database = {
           last_seen_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           case_id: string
           consumed_seconds?: number
@@ -134,6 +137,7 @@ export type Database = {
           teaser: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -176,6 +180,7 @@ export type Database = {
           replied: boolean
           subject: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -204,6 +209,7 @@ export type Database = {
           last_seen_at: string
           started_at: string
         }
+        ComputedFields: never
         Insert: {
           case_id: string
           created_at?: string
@@ -232,6 +238,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           case_id: string
@@ -270,6 +277,7 @@ export type Database = {
           transaction_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           case_id?: string | null
@@ -315,6 +323,7 @@ export type Database = {
           utm_source: string | null
           visitor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           case_id?: string | null
           created_at?: string
@@ -357,6 +366,7 @@ export type Database = {
           locale: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -384,6 +394,7 @@ export type Database = {
           room_code: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           is_host?: boolean
@@ -422,6 +433,7 @@ export type Database = {
           room_code: string
           suspect_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -454,9 +466,10 @@ export type Database = {
           host_player_id: string
           owner_user_id: string | null
           phase: string
-          state: Json
+          state: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           case_id: string
           code: string
@@ -464,7 +477,7 @@ export type Database = {
           host_player_id: string
           owner_user_id?: string | null
           phase?: string
-          state?: Json
+          state?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -474,7 +487,7 @@ export type Database = {
           host_player_id?: string
           owner_user_id?: string | null
           phase?: string
-          state?: Json
+          state?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -486,6 +499,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -592,7 +606,10 @@ export type Database = {
         Args: { _code: string; _player_id: string }
         Returns: Json
       }
-      trial_duration_seconds: { Args: never; Returns: number }
+      trial_duration_seconds: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
     }
     Enums: {
       app_role: "admin" | "user"
