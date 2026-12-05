@@ -4,6 +4,7 @@ import bedImg from "@/assets/scene/bed.jpg";
 import deskImg from "@/assets/scene/desk.jpg";
 import centerImg from "@/assets/scene/center.jpg";
 import outletImg from "@/assets/scene/outlet.jpg";
+import { uniqueSceneEvidenceIds } from "./scene-evidence";
 
 /**
  * True point-and-click scene graph. Each view is its OWN full-size photograph
@@ -366,8 +367,10 @@ export const sceneViews: SceneView[] = [
 ];
 
 /** Evidence that can be discovered inside the crime scene. */
-export const SCENE_EVIDENCE_IDS = sceneViews.flatMap((v) => v.evidence.map((e) => e.evidenceId));
+export const SCENE_EVIDENCE_IDS = uniqueSceneEvidenceIds(sceneViews);
 
 export function getSceneView(id: string): SceneView {
-  return sceneViews.find((v) => v.id === id) ?? sceneViews[0]!;
+  const view = sceneViews.find((v) => v.id === id) ?? sceneViews[0];
+  if (!view) throw new Error("Crime scene has no views");
+  return view;
 }

@@ -1,7 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Check, Fingerprint, Search, Unlock, Users, X } from "lucide-react";
+import { ArrowLeft, Check, Eye, Fingerprint, Search, Unlock, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { foundSceneEvidence } from "@/game/scene-evidence";
+import { getSnapshot } from "@/game/room-store";
 import { SceneCrop } from "@/components/game/scene-crop";
 import { ActionButton, GameShell, LeaveRoomButton } from "@/components/game/shell";
 import { EvidenceBoard } from "@/components/game/evidence-board";
@@ -34,13 +38,16 @@ export const Route = createFileRoute("/scene")({
 function SceneRoute() {
   const { room, me, actions } = useRoom();
   const navigate = useNavigate();
-  const { t, pick } = useI18n();
+  const { t, pick, dir } = useI18n();
   const unlockedIds = room?.unlockedEvidence ?? [];
   // وقت النقاش: المشاهدة مفتوحة للجميع، بس ما ينكتشف دليل جديد.
   const { discussion, awaitingNextRound, finalPhase } = useTurn();
   // بعد ما يفتح المضيف «القرار الأخير» يتوقف اكتشاف أي دليل جديد.
   const discoveryPaused = discussion || awaitingNextRound || finalPhase;
 
+  const [assist, setAssist] = useState(false);
+  const inspectionTrigger = useRef<HTMLElement | null>(null);
+  const transitionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [found, setFound] = useState<string | null>(null);
   const [miss, setMiss] = useState<string | null>(null);
   const [board, setBoard] = useState(false);
@@ -56,31 +63,41 @@ function SceneRoute() {
   const [history, setHistory] = useState<string[]>([]);
 
   const goTo = (id: string) => {
-    if (id === viewId) return;
+    if (id === viewId || transitionTimer.current) return;
     setMiss(null);
     setFade(true);
     setHistory((prev) => [...prev, viewId]);
-    setTimeout(() => {
+    transitionTimer.current = setTimeout(() => {
       setViewId(id);
       setFade(false);
+      transitionTimer.current = null;
     }, 180);
   };
 
   const goBack = () => {
-    if (history.length === 0) return;
+    if (history.length === 0 || transitionTimer.current) return;
     setMiss(null);
     setFade(true);
     const previous = history[history.length - 1];
+    if (!previous) return;
     const nextHistory = history.slice(0, -1);
     setHistory(nextHistory);
-    setTimeout(() => {
-      setViewId(previous!);
+    transitionTimer.current = setTimeout(() => {
+      setViewId(previous);
       setFade(false);
+      transitionTimer.current = null;
     }, 180);
   };
 
-  /** Guards against double counting from rapid clicks before the room syncs. */
-  const claimed = useRef<Set<string>>(new Set());
+  useEffect(() => () => {
+    if (transitionTimer.current) clearTimeout(transitionTimer.current);
+  }, []);
+
+  const inspect = (evidenceId: string, trigger: HTMLElement) => {
+    if (!SCENE_EVIDENCE_IDS.includes(evidenceId)) return;
+    inspectionTrigger.current = trigger;
+    setFound(evidenceId);
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -106,10 +123,11 @@ function SceneRoute() {
     return () => clearTimeout(t);
   }, [flash]);
 
-  const inspect = (evidenceId: string, at: { x: number; y: number }) => {
+  const collect = (evidenceId: string, at: { x: number; y: number }) => {
     const item = getEvidence(evidenceId);
-    if (!item) return;
-    const isNew = !unlockedIds.includes(evidenceId) && !claimed.current.has(evidenceId);
+    const current = getSnapshot();
+    if (!item || !current || !SCENE_EVIDENCE_IDS.includes(evidenceId)) return;
+    const isNew = !current.unlockedEvidence.includes(evidenceId);
     if (isNew && discoveryPaused) {
       setToast(t("scene.discussionPaused"));
       return;
@@ -118,7 +136,6 @@ function SceneRoute() {
     if (!isNew) return;
 
     // Count each discovery exactly once, even on rapid repeat clicks.
-    claimed.current.add(evidenceId);
     actions.unlockEvidence(evidenceId);
     setSpark({ x: at.x, y: at.y, k: Date.now() });
     setFlash(Date.now());
@@ -129,7 +146,7 @@ function SceneRoute() {
   const foundItem = found ? getEvidence(found) : undefined;
   const foundAdded = !!found && unlockedIds.includes(found);
   const unlockedItems = evidence.filter((e) => unlockedIds.includes(e.id));
-  const sceneFound = SCENE_EVIDENCE_IDS.filter((id) => unlockedIds.includes(id));
+  const sceneFound = foundSceneEvidence(SCENE_EVIDENCE_IDS, unlockedIds);
   const sceneTotal = SCENE_EVIDENCE_IDS.length;
   const sceneComplete = sceneFound.length >= sceneTotal;
 
@@ -162,10 +179,20 @@ function SceneRoute() {
         </Panel>
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="surface-panel cine-in overflow-hidden p-0">
+          <div className="surface-panel cine-in min-w-0 overflow-hidden p-0">
+            <div className="flex min-w-0 items-center gap-2 border-b border-border bg-card px-2 py-2 sm:px-4">
+              <Button variant="outline" size="icon" className="size-11 shrink-0" disabled={!history.length || fade} onClick={goBack} aria-label={t("common.back")} title={t("common.back")}>
+                <ArrowLeft className="rtl:rotate-180" />
+              </Button>
+              <span className="min-w-0 flex-1 break-words text-sm font-semibold" aria-live="polite">{pick(view.label, view.labelEn)}</span>
+              <Button variant={assist ? "secondary" : "ghost"} size="icon" className="size-11 shrink-0" aria-pressed={assist} aria-label={t("scene.assist")} title={t("scene.assist")} onClick={() => setAssist((value) => !value)}>
+                <Eye />
+              </Button>
+            </div>
             <div className="relative w-full select-none overflow-hidden bg-black">
               <div
-                className="relative w-full transition-opacity duration-[280ms] ease-out"
+                className="relative w-full transition-opacity duration-[280ms] ease-out motion-reduce:transition-none"
+                inert={fade}
                 style={{ opacity: fade ? 0 : 1 }}
                 onClick={() => setMiss(t("scene.nothingHere"))}
               >
@@ -175,21 +202,22 @@ function SceneRoute() {
                   alt={t("scene.sceneAlt")}
                   width={sceneImageSize.width}
                   height={sceneImageSize.height}
-                  className="block w-full cursor-crosshair"
+                  className="block h-auto w-full cursor-crosshair"
                   style={{ filter: "brightness(1.12) contrast(1.03) saturate(1.04)" }}
                 />
                 {/* Navigation hotspots: invisible, placed over real objects. */}
                 {view.nav.map((n) => (
-                  <button
+                  <Button
+                    variant="ghost"
                     key={`${view.id}-${n.to}`}
                     type="button"
-                    aria-label={t("scene.moveAria")}
+                    aria-label={`${t("scene.moveAria")}: ${pick(getSceneView(n.to).label, getSceneView(n.to).labelEn)}`}
                     data-nav-hotspot={n.to}
                     onClick={(e) => {
                       e.stopPropagation();
                       goTo(n.to);
                     }}
-                    className="absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-pointer bg-transparent focus:outline-none"
+                    className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-sm bg-transparent p-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${assist ? "ring-1 ring-inset ring-foreground/35" : ""}`}
                     style={{
                       left: `${n.x}%`,
                       top: `${n.y}%`,
@@ -202,7 +230,8 @@ function SceneRoute() {
                 ))}
                 {/* Decoy props: clickable, but nothing useful. */}
                 {view.decoys.map((d) => (
-                  <button
+                  <Button
+                    variant="ghost"
                     key={`${view.id}-${d.id}`}
                     type="button"
                     aria-label={t("scene.inspectAria")}
@@ -210,7 +239,7 @@ function SceneRoute() {
                       e.stopPropagation();
                       setMiss(pick(d.message, d.messageEn));
                     }}
-                    className="absolute z-10 -translate-x-1/2 -translate-y-1/2 cursor-crosshair bg-transparent focus:outline-none"
+                    className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 cursor-crosshair rounded-sm bg-transparent p-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${assist ? "ring-1 ring-inset ring-foreground/35" : ""}`}
                     style={{
                       left: `${d.x}%`,
                       top: `${d.y}%`,
@@ -222,16 +251,17 @@ function SceneRoute() {
 
                 {/* Hidden evidence hotspots: no markers, never triggered by navigation. */}
                 {view.evidence.map((h) => (
-                  <button
+                  <Button
+                    variant="ghost"
                     key={h.evidenceId}
                     type="button"
                     aria-label={t("scene.inspectAria")}
                     data-evidence-hotspot={h.evidenceId}
                     onClick={(e) => {
                       e.stopPropagation();
-                      inspect(h.evidenceId, { x: h.x, y: h.y });
+                      inspect(h.evidenceId, e.currentTarget);
                     }}
-                    className="absolute z-30 -translate-x-1/2 -translate-y-1/2 cursor-crosshair rounded-full bg-transparent focus:outline-none"
+                    className={`absolute z-30 -translate-x-1/2 -translate-y-1/2 cursor-crosshair rounded-sm bg-transparent p-0 hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${assist ? "ring-1 ring-inset ring-foreground/35" : ""}`}
                     style={{
                       left: `${h.x}%`,
                       top: `${h.y}%`,
@@ -268,26 +298,8 @@ function SceneRoute() {
                   className="evidence-flash pointer-events-none absolute inset-0 z-40"
                 />
               )}
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-between gap-2 bg-gradient-to-b from-black/70 to-transparent p-3">
-                {history.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      goBack();
-                    }}
-                    className="pointer-events-auto rounded-lg border border-white/20 bg-black/55 px-3 py-1.5 text-xs font-semibold text-white/90 backdrop-blur-sm transition-colors hover:bg-black/75 active:bg-black/90 sm:text-sm"
-                  >
-                    {t("common.back")}
-                  </button>
-                )}
-                <span className="pointer-events-auto rounded-lg bg-black/50 px-2.5 py-1 font-mono text-[11px] tracking-widest text-white/80">
-                  {pick(view.label, view.labelEn)}
-                </span>
-              </div>
-
               {miss && (
-                <div className="pointer-events-none absolute bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-lg border border-border bg-card/90 px-3 py-1.5 text-center text-xs text-muted-foreground">
+                <div className="pointer-events-none absolute bottom-3 left-1/2 z-40 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded-lg border border-border bg-card/90 px-3 py-1.5 text-center text-xs text-muted-foreground">
                   {miss}
                 </div>
               )}
@@ -302,7 +314,7 @@ function SceneRoute() {
           {/* Side board: only what the team already discovered. */}
           <aside className="surface-panel cine-in h-fit p-4">
             <Eyebrow>{t("scene.found")}</Eyebrow>
-            <p className="mt-1 text-lg font-bold">
+            <p className="mt-1 text-lg font-bold" role="status">
               {sceneFound.length}/{sceneTotal}
             </p>
             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
@@ -319,12 +331,12 @@ function SceneRoute() {
                     {item ? (
                       <button
                         type="button"
-                        onClick={() => setFound(item.id)}
+                        onClick={(event) => inspect(item.id, event.currentTarget)}
                         className="flex w-full items-center gap-3 rounded-lg border border-evidence/40 bg-card p-2 text-start transition-colors hover:border-evidence"
                       >
                         <SceneCrop
                           crop={item.crop}
-                          alt={item.title}
+                          alt={pick(item.title, item.titleEn)}
                           className="size-12 shrink-0 rounded-md"
                         />
                         <span className="min-w-0">
@@ -370,19 +382,14 @@ function SceneRoute() {
 
       {/* Discovered evidence close-up */}
       {foundItem && (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center bg-background/90 p-4 backdrop-blur-sm"
-          onClick={() => setFound(null)}
-        >
-          <div
-            className="surface-panel cine-in w-full max-w-2xl overflow-hidden p-0"
-            onClick={(e) => e.stopPropagation()}
-          >
+        <Dialog open onOpenChange={(open) => { if (!open) setFound(null); }}>
+          <DialogContent dir={dir} className="surface-panel w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto gap-0 p-0 [&>button]:hidden" onCloseAutoFocus={(event) => { event.preventDefault(); inspectionTrigger.current?.focus(); }}>
+            <Button variant="secondary" size="icon" className="absolute end-3 top-3 z-10 size-11" onClick={() => setFound(null)} aria-label={t("shell.close")}><X /></Button>
             <SceneCrop
               crop={foundItem.crop}
               alt={pick(foundItem.title, foundItem.titleEn)}
               detail
-              className="aspect-[16/10] max-h-[60vh] w-full"
+              className="aspect-[16/10] max-h-[32dvh] w-full"
             />
             <div className="p-5">
               <div className="flex items-center justify-between gap-3">
@@ -393,10 +400,10 @@ function SceneRoute() {
                   {foundAdded ? t("scene.discoveredTag") : t("scene.suspiciousTag")}
                 </CaseTag>
               </div>
-              <h2 className="mt-2 text-xl font-bold">{pick(foundItem.title, foundItem.titleEn)}</h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              <DialogTitle className="mt-2 text-xl font-bold">{pick(foundItem.title, foundItem.titleEn)}</DialogTitle>
+              <DialogDescription className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {pick(foundItem.description, foundItem.descriptionEn)}
-              </p>
+              </DialogDescription>
               <p className="mt-2 text-xs text-muted-foreground">{t("scene.relationNote")}</p>
               <div className="mt-5 flex flex-col gap-2 sm:flex-row">
                 {foundAdded ? (
@@ -406,7 +413,11 @@ function SceneRoute() {
                 ) : (
                   <ActionButton
                     className="w-full"
-                    onClick={() => inspect(foundItem.id, { x: 50, y: 50 })}
+                    disabled={discoveryPaused}
+                    onClick={() => {
+                      const hotspot = view.evidence.find((item) => item.evidenceId === foundItem.id);
+                      collect(foundItem.id, hotspot ?? { x: 50, y: 50 });
+                    }}
                   >
                     <Fingerprint className="size-4" /> {t("scene.addToBoard")}
                   </ActionButton>
@@ -416,8 +427,8 @@ function SceneRoute() {
                 </ActionButton>
               </div>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Evidence board */}

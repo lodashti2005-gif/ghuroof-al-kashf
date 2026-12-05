@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Chalet scene inspection is read-only; explicit collection uses the existing room-store mutation, and scene-evidence helpers count unique scene IDs only, to preserve shared discovery and puzzle isolation.

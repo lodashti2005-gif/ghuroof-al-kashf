@@ -169,10 +169,11 @@ export const en = {
     note: "Roles are dealt at random every round and only you can see yours. The case, the evidence and the progress are shared by the whole team.",
   },
   scene: {
+    assist: "Hotspot assist",
     title: "Crime scene",
     eyebrow: "Walk the scene",
     intro:
-      "Study the picture and tap anything that catches your eye. Some things mean nothing, others are evidence. Whatever you find goes straight to the evidence board, ready to use in an interrogation.",
+      "Study the picture and tap anything that catches your eye. Some things mean nothing, others are evidence. Inspect a clue and add it to the evidence board to share it with the team, ready to use in an interrogation.",
     foundCount: "Evidence found: {{found}}/{{total}}",
     board: "Evidence board",
     startInterrogation: "Start interrogating",
